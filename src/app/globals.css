@@ -1,3 +1,4 @@
+// styles/globals.css
 @import "tailwindcss";
 
 :root {
@@ -17,3 +18,34 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/**
+ * @stylesheet Estilo Global do Aplicativo
+ * @description Define variáveis de tema e estilos base para toda a aplicação
+ * @security NOTA: Implementa suporte a modo escuro para melhor experiência do usuário
+ * 
+ * @security CONSIDERAÇÕES DE SEGURANÇA PARA CSS
+ * 
+ * Embora CSS não contenha vulnerabilidades de segurança críticas como contratos inteligentes,
+ * existem algumas considerações importantes:
+ * 
+ * 1. @security PREVENÇÃO DE CSS INJECTION
+ *    Este arquivo não aceita entradas do usuário, o que elimina riscos de CSS injection.
+ *    Em sistemas que permitem customização de temas por usuários, seria necessário sanitizar entradas.
+ * 
+ * 2. @security USABILIDADE DE ELEMENTOS DE SEGURANÇA
+ *    O tema escuro foi implementado de forma a manter boa legibilidade, o que é crucial
+ *    para que os usuários possam verificar detalhes importantes de transações.
+ * 
+ * 3. @security CONSISTÊNCIA VISUAL
+ *    A utilização de variáveis CSS para temas ajuda a manter a consistência visual,
+ *    reduzindo o risco de phishing através de interfaces inconsistentes.
+ * 
+ * 4. @security ACESSIBILIDADE
+ *    O contraste entre background e foreground atende aos padrões mínimos de acessibilidade,
+ *    importante para usuários verificarem detalhes de transações com clareza.
+ * 
+ * @critical IMPORTANTE: Em aplicações de blockchain, a clareza visual dos elementos de confirmação
+ *         de transação é crítica para prevenir que usuários confirmem acidentalmente operações
+ *         maliciosas. Este tema mantém bom contraste para textos importantes.
+ */

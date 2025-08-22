@@ -14,6 +14,11 @@ import { ConnectButton } from "@rainbow-me/rainbowkit"
 import { chainsToContracts, erc20Abi, marketplaceAbi } from "@/constants"
 import NFTBox from "@/components/NFTBox"
 
+/**
+ * @page Página de Compra de NFT
+ * @description Página que permite ao usuário comprar um NFT listado no marketplace
+ * @security NOTA: Implementa o padrão Pull over Push para segurança nas transferências de tokens
+ */
 export default function BuyNftPage() {
     const router = useRouter()
     const { contractAddress, tokenId } = useParams() as {
@@ -23,18 +28,26 @@ export default function BuyNftPage() {
     const { address } = useAccount()
     const chainId = useChainId()
 
+    // Obtém os endereços do marketplace e do token de pagamento (USDC) para a rede atual
     const marketplaceAddress =
         (chainsToContracts[chainId]?.nftMarketplace as `0x${string}`) || "0x"
     const usdcAddress = (chainsToContracts[chainId]?.usdc as `0x${string}`) || "0x"
 
-    const [step, setStep] = useState(1) // 1: Preview, 2: Approval, 3: Purchase
+    // Estado que controla o fluxo de compra (1: Visualização, 2: Aprovação, 3: Compra)
+    const [step, setStep] = useState(1)
 
+    /**
+     * @interface Listing
+     * @description Estrutura que representa uma listagem no marketplace
+     * @property {bigint} price - Preço da listagem em unidades menores (wei)
+     * @property {string} seller - Endereço do vendedor
+     */
     interface Listing {
         price: bigint
         seller: string
     }
 
-    // Get the listing details
+    // Obtém os detalhes da listagem do NFT
     const { data: listingData, isLoading: isListingLoading } = useReadContract({
         abi: marketplaceAbi,
         address: marketplaceAddress,
@@ -42,12 +55,12 @@ export default function BuyNftPage() {
         args: [contractAddress as `0x${string}`, BigInt(tokenId)],
     })
 
-    // Destructure listing data if available
+    // Destrutura os dados da listagem se estiverem disponíveis
     const listing = listingData as Listing | undefined
     const price = listing ? listing.price.toString() : "0"
     const seller = listing ? listing.seller : undefined
 
-    // For token approval
+    // Hook para aprovação do token de pagamento (USDC)
     const {
         data: approvalHash,
         isPending: isApprovalPending,
@@ -55,7 +68,7 @@ export default function BuyNftPage() {
         error: approvalError,
     } = useWriteContract()
 
-    // For buying NFT
+    // Hook para compra do NFT
     const {
         data: purchaseHash,
         isPending: isPurchasePending,
@@ -63,7 +76,7 @@ export default function BuyNftPage() {
         error: purchaseError,
     } = useWriteContract()
 
-    // Transaction receipts
+    // Monitora o recebimento das transações
     const { isSuccess: isApprovalSuccess } = useWaitForTransactionReceipt({
         hash: approvalHash,
     })
@@ -72,10 +85,16 @@ export default function BuyNftPage() {
         hash: purchaseHash,
     })
 
-    // Check if NFT is actually listed (price > 0)
+    // Verifica se o NFT está realmente listado (preço > 0)
     const isListed = price && BigInt(price) > BigInt(0)
 
-    // Handle approve token
+    /**
+     * @function handleApprove
+     * @description Lida com a aprovação do token de pagamento para o marketplace
+     * @security NOTA: Implementa a primeira etapa do padrão Pull over Push
+     *         O usuário aprova que o marketplace possa gastar uma quantidade específica de USDC
+     *         Isso segue o padrão "Pull over Push" onde o usuário autoriza uma retirada futura
+     */
     const handleApprove = async () => {
         if (!price) return
 
@@ -88,11 +107,18 @@ export default function BuyNftPage() {
             })
             setStep(2)
         } catch (error) {
-            console.error("Error approving token:", error)
+            console.error("Erro ao aprovar token:", error)
         }
     }
 
-    // Handle buy NFT
+    /**
+     * @function handleBuy
+     * @description Lida com a compra do NFT
+     * @security NOTA: Implementa o padrão Pull over Push
+     *         O marketplace não transfere diretamente os fundos para o vendedor
+     *         Em vez disso, ele registra os proceeds para que o vendedor possa "puxá-los" (pull)
+     *         Isso evita que problemas de transferência travem todo o sistema
+     */
     const handleBuy = async () => {
         try {
             await buyNft({
@@ -103,11 +129,11 @@ export default function BuyNftPage() {
             })
             setStep(3)
         } catch (error) {
-            console.error("Error buying NFT:", error)
+            console.error("Erro ao comprar NFT:", error)
         }
     }
 
-    // Redirect to home if purchase is successful
+    // Redireciona para a página inicial após a compra ser bem-sucedida
     useEffect(() => {
         if (step === 3 && isPurchaseSuccess) {
             const timer = setTimeout(() => {
@@ -118,9 +144,10 @@ export default function BuyNftPage() {
         }
     }, [step, isPurchaseSuccess, router])
 
-    // Check if the current user is the seller
+    // Verifica se o usuário atual é o vendedor
     const isSeller = seller === address
 
+    // Verifica se a rede atual é suportada
     const chainSupported =
         chainId in chainsToContracts && chainsToContracts[chainId]?.nftMarketplace !== undefined
 
@@ -128,60 +155,71 @@ export default function BuyNftPage() {
         <div className="min-h-screen bg-zinc-50 flex flex-col">
             <main className="flex-1 container mx-auto px-4 py-8">
                 <div className="max-w-4xl mx-auto">
-                    <h1 className="text-3xl font-bold mb-6 text-gray-700">Buy NFT</h1>
+                    <h1 className="text-3xl font-bold mb-6 text-gray-700">Comprar NFT</h1>
 
+                    {/* Caso 1: Usuário não conectou carteira */}
                     {!address ? (
                         <div className="p-8 bg-white rounded-xl shadow-sm border border-zinc-200 text-center">
                             <p className="text-lg text-zinc-600 mb-4">
-                                Connect your wallet to purchase this NFT
+                                Conecte sua carteira para comprar este NFT
                             </p>
                             <div className="flex justify-center">
                                 <ConnectButton />
                             </div>
                         </div>
-                    ) : !chainSupported ? (
+                    ) : 
+                    /* Caso 2: Rede não suportada */
+                    !chainSupported ? (
                         <div className="p-8 bg-white rounded-xl shadow-sm border border-zinc-200 text-center">
                             <p className="text-lg text-red-600 mb-4">
-                                The current network is not supported. Please switch to a supported
-                                network.
+                                A rede atual não é suportada. Por favor, mude para uma rede suportada.
                             </p>
                             <div className="flex justify-center">
                                 <ConnectButton />
                             </div>
                         </div>
-                    ) : isListingLoading ? (
+                    ) : 
+                    /* Caso 3: Carregando detalhes do NFT */
+                    isListingLoading ? (
                         <div className="p-8 bg-white rounded-xl shadow-sm border border-zinc-200 text-center">
-                            <p className="text-lg text-zinc-600">Loading NFT details...</p>
+                            <p className="text-lg text-zinc-600">Carregando detalhes do NFT...</p>
                         </div>
-                    ) : !isListed ? (
+                    ) : 
+                    /* Caso 4: NFT não está listado */
+                    !isListed ? (
                         <div className="p-8 bg-white rounded-xl shadow-sm border border-zinc-200 text-center">
                             <p className="text-lg text-red-600 mb-4">
-                                This NFT is not currently listed for sale.
+                                Este NFT não está atualmente listado para venda.
                             </p>
                             <button
                                 onClick={() => router.push("/")}
                                 className="py-2 px-4 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none"
                             >
-                                Back to Home
+                                Voltar para Página Inicial
                             </button>
                         </div>
-                    ) : isSeller ? (
+                    ) : 
+                    /* Caso 5: Usuário é o vendedor */
+                    isSeller ? (
                         <div className="p-8 bg-white rounded-xl shadow-sm border border-zinc-200 text-center">
                             <p className="text-lg text-orange-600 mb-4">
-                                You are the seller of this NFT.
+                                Você é o vendedor deste NFT.
                             </p>
                             <button
                                 onClick={() => router.push("/")}
                                 className="py-2 px-4 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none"
                             >
-                                Back to Home
+                                Voltar para Página Inicial
                             </button>
                         </div>
-                    ) : (
+                    ) : 
+                    /* Caso 6: Fluxo normal de compra */
+                    (
                         <div className="bg-white rounded-xl shadow-sm border border-zinc-200 p-6">
+                            {/* Etapa 1: Visualização */}
                             {step === 1 && (
                                 <div className="space-y-6">
-                                    <h2 className="text-xl font-semibold">NFT Details</h2>
+                                    <h2 className="text-xl font-semibold">Detalhes do NFT</h2>
 
                                     <div className="flex flex-col md:flex-row gap-8">
                                         <div className="md:w-1/3">
@@ -195,7 +233,7 @@ export default function BuyNftPage() {
                                         <div className="md:w-2/3 space-y-4">
                                             <div>
                                                 <h3 className="text-sm font-medium text-gray-500">
-                                                    Contract Address
+                                                    Endereço do Contrato
                                                 </h3>
                                                 <p className="mt-1 text-sm text-gray-900 break-all">
                                                     {contractAddress}
@@ -204,7 +242,7 @@ export default function BuyNftPage() {
 
                                             <div>
                                                 <h3 className="text-sm font-medium text-gray-500">
-                                                    Token ID
+                                                    ID do Token
                                                 </h3>
                                                 <p className="mt-1 text-sm text-gray-900">
                                                     {tokenId}
@@ -213,7 +251,7 @@ export default function BuyNftPage() {
 
                                             <div>
                                                 <h3 className="text-sm font-medium text-gray-500">
-                                                    Seller
+                                                    Vendedor
                                                 </h3>
                                                 <p className="mt-1 text-sm text-gray-900 break-all">
                                                     {seller}
@@ -227,8 +265,8 @@ export default function BuyNftPage() {
                                                     disabled={isApprovalPending}
                                                 >
                                                     {isApprovalPending
-                                                        ? "Approving..."
-                                                        : "Approve Payment Token"}
+                                                        ? "Aprovando..."
+                                                        : "Aprovar Token de Pagamento"}
                                                 </button>
 
                                                 {approvalError && (
@@ -242,15 +280,15 @@ export default function BuyNftPage() {
                                 </div>
                             )}
 
+                            {/* Etapa 2: Aprovação */}
                             {step === 2 && (
                                 <div className="space-y-6">
-                                    <h2 className="text-xl font-semibold">Complete Purchase</h2>
+                                    <h2 className="text-xl font-semibold">Concluir Compra</h2>
 
                                     {isApprovalSuccess ? (
                                         <>
                                             <div className="p-4 bg-green-50 text-green-700 rounded-md">
-                                                Payment token approved! You can now complete the
-                                                purchase.
+                                                Token de pagamento aprovado! Agora você pode concluir a compra.
                                             </div>
 
                                             <div className="flex flex-col md:flex-row gap-8">
@@ -269,8 +307,8 @@ export default function BuyNftPage() {
                                                         disabled={isPurchasePending}
                                                     >
                                                         {isPurchasePending
-                                                            ? "Processing..."
-                                                            : "Buy Now"}
+                                                            ? "Processando..."
+                                                            : "Comprar Agora"}
                                                     </button>
 
                                                     {purchaseError && (
@@ -283,22 +321,22 @@ export default function BuyNftPage() {
                                         </>
                                     ) : (
                                         <div className="p-4 bg-blue-50 text-blue-700 rounded-md">
-                                            Waiting for approval transaction to be confirmed...
+                                            Aguardando confirmação da transação de aprovação...
                                         </div>
                                     )}
                                 </div>
                             )}
 
+                            {/* Etapa 3: Compra concluída */}
                             {step === 3 && (
                                 <div className="space-y-6">
-                                    <h2 className="text-xl font-semibold">Purchase Complete</h2>
+                                    <h2 className="text-xl font-semibold">Compra Concluída</h2>
 
                                     {isPurchaseSuccess ? (
                                         <>
                                             <div className="p-4 bg-green-50 text-green-700 rounded-md">
-                                                Congratulations! You have successfully purchased
-                                                this NFT. You will be redirected to the homepage in
-                                                a few seconds.
+                                                Parabéns! Você comprou este NFT com sucesso. Você será redirecionado 
+                                                para a página inicial em alguns segundos.
                                             </div>
 
                                             <div className="mx-auto w-64">
@@ -311,7 +349,7 @@ export default function BuyNftPage() {
                                         </>
                                     ) : (
                                         <div className="p-4 bg-blue-50 text-blue-700 rounded-md">
-                                            Waiting for purchase transaction to be confirmed...
+                                            Aguardando confirmação da transação de compra...
                                         </div>
                                     )}
                                 </div>
@@ -324,7 +362,7 @@ export default function BuyNftPage() {
             <footer className="bg-white border-t border-zinc-200 py-4">
                 <div className="container mx-auto px-4">
                     <p className="text-center text-zinc-500 text-sm">
-                        NFT Marketplace • Built with Next.js, Wagmi, and Rainbow Kit
+                        Marketplace de NFTs • Desenvolvido com Next.js, Wagmi e Rainbow Kit
                     </p>
                 </div>
             </footer>
